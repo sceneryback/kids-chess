@@ -206,6 +206,22 @@ h1 svg,.coach svg{height:auto}
  #progress{margin-top:6px}
  #files,#ranks{font-size:14px}
 }
+dialog:has(#catalog){width:min(565px,95vw);max-height:90vh;padding:20px}
+.sets{display:flex;background:#e6f2fd;border-radius:18px;margin-top:16px;padding:4px}
+.sets button{flex:1;height:44px;background:transparent;color:#456486}
+.sets [aria-pressed=true]{background:#367fea;color:white;box-shadow:inset 0 -3px #2466bd}
+#catalog{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#catalog button{margin:0;gap:6px;padding:9px 10px;font-size:15px}
+#catalog small{font-size:12px;padding:3px 6px}
+#catalog .piece{width:39px;height:42px;flex:none}
+#catalog em,#source{display:block;font-style:normal;font-size:13px;color:#3467a3;font-weight:700}
+#source{margin-bottom:4px}
+#intro{font-size:15px;margin:12px 0;color:#526b82}
+@media(max-width:550px){
+ #catalog{grid-template-columns:1fr}
+ #catalog button{padding:6px 10px}
+ dialog:has(#catalog){padding:16px}
+}
 </style>
 </head>
 <body>
@@ -219,7 +235,7 @@ h1 svg,.coach svg{height:auto}
 <div class="modes"><button id="cpu">人机对战</button><button id="duo">同屏双人</button></div>
 <div id="levels" role="group" aria-label="电脑难度"><strong>难度</strong><button data-level="easy">入门</button><button data-level="normal">进阶</button><button data-level="hard">挑战</button></div>
 <section class="practice" id="task">
-<h2 id="topic"></h2><p id="goal"></p><div id="progress"></div>
+<div id="source" hidden></div><h2 id="topic"></h2><p id="goal"></p><div id="progress"></div>
 </section>
 <section class="turn"><div id="avatar"></div><div aria-live="polite"><h2 id="who"></h2><div id="status"></div></div><button id="claim" hidden>申和</button></section>
 <section class="coach">
@@ -484,13 +500,78 @@ const drills=[
   success:'后和车都能控制整条横排。白王封住了出口，升变就将死！'
  }
 ];
+// 棋图按用户提供的波尔加题集录入。提示、反馈及分支由本游戏独立编写。
+const polgar = [
+ {
+  number:1,page:16,title:'后象联手',icon:'Q',fen:'3q1rk1/5pbp/5Qp1/8/8/2B5/5PPP/6K1 w - - 0 1',
+  goal:'一步杀。找出白后和白象共同瞄准的格子。',
+  steps:[{move:'f6g7',tip:'沿 c3 白象的斜线往右上看。白后离开后，谁能保护她？',why:'沿斜线找到黑王身边的黑象，白后可以吃它。'}],
+  success:'白后吃掉 g7 的象，身后的白象正好保护她。黑王不能吃后！'
+ },
+ {
+  number:4,page:16,title:'车从侧面来',icon:'R',fen:'6r1/7k/2p1pPp1/3p4/8/1R6/5PPP/5K2 w - - 0 1',
+  goal:'一步杀。把车调到黑王所在的竖线。',
+  steps:[{move:'b3h3',tip:'黑王左边有自己的棋子，还有白兵看住 g7。哪条竖线是空的？',why:'让车沿第 3 排走到最右边，从下面将军。'}],
+  success:'白车控制整条 h 线。白兵看住 g7，黑车和黑兵堵住了另外两个出口。'
+ },
+ {
+  number:11,page:17,title:'底线突破',icon:'R',fen:'r1b1kb1r/5ppp/8/6B1/8/8/5PPP/3R3K w - - 0 1',
+  goal:'一步杀。利用黑王身边拥挤的棋子。',
+  steps:[{move:'d1d8',tip:'白象看住 e7 和 d8。白车能沿哪条直线冲到底？',why:'把车开到黑王旁边，让 g5 的象保护它。'}],
+  success:'白象保护 d8 的车，还封住 e7。黑王的另一侧被自己的象挡住了！'
+ },
+ {
+  number:18,page:18,title:'被钉住的兵',icon:'N',fen:'rnb4k/p5pp/8/4N3/8/1B6/PPP5/2K4R w - - 0 1',
+  goal:'一步杀。白马能跳到黑兵看守的格子吗？',
+  steps:[{move:'e5g6',tip:'假如 h7 的黑兵斜着吃马，h1 的白车会直接攻击谁？',why:'h7 的兵不能离开，否则黑王会被车将军。让马大胆跳到 g6。'}],
+  success:'这叫牵制。h7 的兵不能动，白象又看住 g8。白马一跳就将死了黑王。'
+ },
+ {
+  number:19,page:19,title:'小兵变骑士',icon:'P',fen:'6r1/2Q2P2/5k2/5P2/5K2/8/8/8 w - - 0 1',
+  goal:'一步杀。试试把兵升变成能跳着将军的棋子。',
+  steps:[{move:'f7g8n',tip:'兵能斜着吃掉黑车。哪种棋子能从 g8 直接攻击 f6？',why:'从 g8 到 f6 是一个“日”字。吃车后升变成马试试。'}],
+  success:'只有升变成马才能在这一步将死。选升变棋子时，先看看你要攻击哪一格。'
+ },
+ {
+  number:308,page:69,title:'只留一个出口',icon:'K',fen:'8/8/8/8/8/k2K4/7Q/8 w - - 0 1',
+  goal:'两步杀。让白王先封路，白后再出击。',
+  steps:[
+   {move:'d3c4',reply:'a3a4',tip:'白后控制第 2 排。让白王斜向左上，守住 b3、b4 和 b5。',why:'先封住 b 线的三个格子，让黑王只能走到 a4。'},
+   {move:'h2a2',tip:'黑王只能待在 a 线上。白后怎样从远处控制整条线？',why:'沿第 2 排把后移到最左边。'}],
+  success:'第一步没将军，却只给黑王留了一条路。第二步白后封住整条 a 线。'
+ },
+ {
+  number:307,page:69,title:'跟着黑王走',icon:'Q',fen:'1Q6/8/8/8/8/k2K4/8/8 w - - 0 1',
+  goal:'两步杀。黑王有两条路，仔细看它选哪条。',
+  steps:[
+   {move:'d3c3',reply:'a3a2',tip:'先让白王向左一步，守住 b2、b3 和 b4。',why:'先请白王来帮忙，别急着用后将军。'},
+   {move:'b8b2',tip:'黑王向下走了。让后沿 b 线走到和黑王同一排。',why:'白王保护 b2，白后可以在那里贴近黑王。'}],
+  alternate:[
+   {move:'d3c3',reply:'a3a4',tip:'第一步不变。还是让王来保护 b 线上的三个格子。',why:'把王放到 c3，再观察黑王。'},
+   {move:'b8b4',tip:'黑王向上走了！这次后要停在第几排？',why:'白王保护 b4，让后去那里将军。'}],
+  success:'王守住关键格，后跟着黑王停在同一排。黑王向上或向下都逃不掉。'
+ },
+ {
+  number:3722,page:640,title:'弃后引王',icon:'Q',fen:'r2qr1k1/ppp1bp1p/2n3pB/4R1P1/8/2PB1Q1P/P1P2P2/R5K1 w - - 0 1',
+  goal:'三步内将杀。敢用后引出黑王吗？',
+  steps:[
+   {move:'f3f7',reply:'g8f7',tip:'看看 f7 的黑兵。白后吃掉它就能将军，黑王敢吃回来吗？',why:'让后沿 f 线吃兵将军，给白象创造进攻机会。'},
+   {move:'d3c4',reply:'d8d5',tip:'黑王吃了后。让 d3 的象换一条斜线，瞄准 f7。',why:'从 c4 到 f7 的斜线上没有阻挡。'},
+   {move:'c4d5',tip:'黑后挡路了。哪枚棋子能吃掉它，并继续沿斜线将军？',why:'沿着刚才的斜线前进一步，吃后！'}],
+  alternate:[
+   {move:'f3f7',reply:'g8h8',tip:'同样用白后吃 f7 的兵将军，看看黑王会不会接受。',why:'试试用后吃 f7 的兵。'},
+   {move:'f7g7',also:'h6g7',tip:'黑王躲进了角落。白后和 h6 的象都能走到哪个格子？',why:'让后或象去 g7 将军，另一枚棋子保护它。'}],
+  success:'黑王吃后，就用象追击。它若躲到 h8，白后和白象就能在 g7 联手将杀。'
+ }
+];
+drills.push(...polgar);
 function moveId(m){return drillEngine.coord(m.i)+drillEngine.coord(m.j)+(m.q||'').toLowerCase()}
 function assess(s,m,step){
  const next=drillEngine.play(s,m), replies=drillEngine.moves(next);
  const outcome=drillEngine.result(next,replies,1);
  if(outcome==='将死'||moveId(m)===step.move)return {ok:true,mate:outcome==='将死'};
  const reason=outcome==='逼和'?'黑王没被将军却无路可走，这是逼和。':
-   m.q?'这样升变合法，但没将死。':drillEngine.check(next)?'将军了，但黑王还能逃。':'这步合法。';
+   m.q?'这样升变合法，但没将死。':drillEngine.check(next)?'将军了，但黑方还能解围。':'这步合法。';
  return {ok:false,message:reason+step.why};
 }
 if(typeof module!=='undefined')module.exports={drills,moveId,assess};
@@ -560,14 +641,26 @@ for(const button of document.querySelectorAll('[data-level]')){
 }
 setLevel(level);
 function chooseLesson(){
- modal('专题训练','<p>你执白棋。练完可以回到原来的对局。</p>'+drills.map((d,i)=>
-  '<button class="lesson" data-id="'+i+'">'+fig(d.icon)+'<span>'+d.title+'</span><small>'+(completed.has(i)?'✓ 已完成':d.steps.length+' 步')+'</small></button>').join(''));
- for(const el of popup.querySelectorAll('.lesson')){
-  el.onclick=()=>{popup.close();beginLesson(+el.dataset.id)};
+ modal('专题训练','<div class="sets"><button id="basics">基础练习</button><button id="book">波尔加棋题</button></div><p id="intro"></p><div id="catalog"></div>');
+ function list(book){
+  $('basics').setAttribute('aria-pressed',!book);
+  $('book').setAttribute('aria-pressed',book);
+  $('intro').textContent=book?'《国际象棋 5334 题》选练 · 白方先走。先想好黑方会怎样回应，再动手。':'你执白棋。练完可以回到原来的对局。';
+  $('catalog').innerHTML=drills.map((d,i)=>{
+   if(Boolean(d.number)!==book)return '';
+   const label=completed.has(i)?'✓ 已完成':d.steps.length+(book?' 步杀':' 步');
+   return '<button class="lesson" data-id="'+i+'">'+fig(d.icon)+'<span>'+(book?'<em>第 '+d.number+' 题</em>':'')+d.title+'</span><small>'+label+'</small></button>';
+  }).join('');
+  for(const el of popup.querySelectorAll('.lesson')){
+   el.onclick=()=>{popup.close();beginLesson(+el.dataset.id)};
+  }
  }
+ $('basics').onclick=()=>list(false);
+ $('book').onclick=()=>list(true);
+ list(Boolean(practice?.d.number));
 }
 $('train').onclick=$('choose').onclick=chooseLesson;
-$('again').onclick=()=>beginLesson(practice.id);
+$('again').onclick=()=>beginLesson(practice.id,practice.done&&practice.d.alternate?!practice.alt:practice.alt);
 $('leave').onclick=()=>{
  clearTimeout(timer);
  ({s,history,end,selected}=savedGame);
@@ -575,14 +668,16 @@ $('leave').onclick=()=>{
  document.body.classList.remove('training');
  update();
 };
-function beginLesson(id){
+function beginLesson(id,alt=false){
  clearTimeout(timer);
  if(!practice)savedGame={s,history,end,selected};
- const d=drills[id];
- practice={id,d,index:0,done:false,busy:false,last:d.last};
+ const base=drills[id],d=alt?{...base,steps:base.alternate}:base;
+ practice={id,d,alt,index:0,done:false,busy:false,last:d.last};
  document.body.classList.add('training');
  s=start(d.fen);history=[];selected=-1;end='';
  $('topic').textContent=d.title;
+ $('source').hidden=!d.number;
+ $('source').textContent=d.number?'波尔加 · 第 '+d.number+' 题　/　中文版第 '+d.page+' 页':'';
  $('goal').textContent=d.goal;
  showStep();
 }
@@ -596,12 +691,13 @@ function showStep(){
  const {d,index,done}=practice;
  legal=moves(s);selected=-1;practice.hint=null;practice.retry=false;
  $('help').disabled=false;
+ $('again').textContent=done&&d.alternate?'换种防守':'从头练';
  $('progress').innerHTML=d.steps.map((_,i)=>'<span class="'+(done||i<index?'passed':i===index?'current':'')+'">'+(done||i<index?'✓':'第 '+(i+1)+' 步')+'</span>').join('');
  $('tip').textContent=done?d.success:d.steps[index].tip;
  if(done){
   completed.add(practice.id);
-  feedback('★ 挑战成功！','你完成了「'+d.title+'」。可以再练一次，或试试其他专题。','下一专题');
- }else feedback(index?'走得好！轮到你啦':'白方先走',index?'黑王退到了 '+coord(practice.last.j)+'。观察它的退路，再走下一步。':'点白棋，再点圆点移动或点橙圈吃子。');
+  feedback('★ 挑战成功！',d.alternate?'还有一种防守，你能再赢一次吗？':'你完成了「'+d.title+'」。可以再练一次，或试试其他专题。','下一专题');
+ }else feedback(index?'走得好！轮到你啦':'白方先走',index?'黑'+name(s.b[practice.last.j])+'走到 '+coord(practice.last.j)+'。再看看黑王的退路。':'点白棋，再点圆点移动或点橙圈吃子。');
  paint();
 }
 function retryStep(message){
@@ -615,7 +711,7 @@ $('help').onclick=()=>{
  if(retry)return showStep();
  const step=d.steps[index],m=legal.find(a=>moveId(a)===step.move);
  selected=m.i;practice.hint=m.j;
- feedback('看蓝框里的格子','把 '+coord(m.i)+' 的'+name(s.b[m.i])+'走到 '+coord(m.j)+(m.q?'，然后选后或车。':'。'));
+ feedback('看蓝框里的格子','把 '+coord(m.i)+' 的'+name(s.b[m.i])+'走到 '+coord(m.j)+(m.q?'，然后选'+(d.number?name(m.q):'后或车')+'。':'。'));
  paint();
 };
 function attempt(m){
@@ -627,7 +723,7 @@ function attempt(m){
  }
  practice.busy=true;legal=moves(s);paint();tone([523,659]);
  $('help').disabled=true;
- feedback('这步走对啦！',check(s)?'将军！看看黑王怎么躲。':'白王到位了，看看黑王怎么走。');
+ feedback('这步走对啦！',check(s)?'将军！看看黑方怎么解围。':'白王到位了，看看黑王怎么走。');
  timer=setTimeout(()=>{
   const reply=legal.find(a=>moveId(a)===step.reply);
   s=play(s,reply);practice.last=reply;practice.index++;practice.busy=false;
@@ -672,7 +768,7 @@ function select(i){
  if(practice?.retry)showStep();
  const options=legal.filter(m=>m.i===selected&&m.j===i);
  if(options.length>1){
-  modal('兵到达终点啦！','<p>选一个棋子升变，后最灵活哦。</p><div class="options">'+options.map(m=>'<button>'+fig(m.q)+name(m.q)+'</button>').join('')+'</div>');
+  modal('兵到达终点啦！','<p>想一想，哪种棋子最有用？</p><div class="options">'+options.map(m=>'<button>'+fig(m.q)+name(m.q)+'</button>').join('')+'</div>');
   popup.querySelectorAll('.options button').forEach((el,j)=>el.onclick=()=>{popup.close();commit(options[j])});
   return;
  }
@@ -683,7 +779,7 @@ function select(i){
   if(color(s.b[i])!=='w')return retryStep(selected<0?'轮到白方，先选一枚白棋。':'这枚棋子走不到这里。'+lessons[s.b[selected].toLowerCase()]);
   selected=i;
   const target=practice.d.steps[practice.index].move.slice(0,2);
-  feedback('你选了 '+coord(i)+' 的'+name(s.b[i]),coord(i)===target?
+  feedback('你选了 '+coord(i)+' 的'+name(s.b[i]),coord(i)===target||practice.d.steps[practice.index].also?.startsWith(coord(i))?
    (practice.d.steps[practice.index].move==='e1g1'?'易位时王可以走两格。找找靠近车的圆点！':lessons[s.b[i].toLowerCase()]):
    '这枚棋子先留在原位。试试 '+target+' 的棋子吧！');
   paint();tone([470]);return;
